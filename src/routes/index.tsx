@@ -4,25 +4,41 @@ import { Download, Heart } from 'lucide-react'
 import { AppHeader } from '@/components/app/AppHeader'
 import { DiscoverView } from '@/components/app/DiscoverView'
 import { DownloadsView } from '@/components/app/DownloadsView'
+import { HomeFeed } from '@/components/app/HomeFeed'
+import { LikedView } from '@/components/app/LikedView'
+import { LibraryView, PlaylistDetail } from '@/components/app/PlaylistView'
+import { MantraChat } from '@/components/app/MantraChat'
 import { NowPlaying } from '@/components/app/NowPlaying'
 import { PlayerBar } from '@/components/app/PlayerBar'
-import { MantraChat } from '@/components/app/MantraChat'
+import { SearchBox } from '@/components/app/SearchBox'
+import { SearchResults } from '@/components/app/SearchResults'
+import { LatestTeluguRow, SouthCinema } from '@/components/app/SouthCinema'
+import { Sidebar, type AppView } from '@/components/app/Sidebar'
 import { SignInDialog } from '@/components/app/SignInDialog'
 import { Sidebar, MobileNav, type AppView } from '@/components/app/Sidebar'
 import { PlaylistView } from '@/components/app/PlaylistView'
 import { Button } from '@/components/ui/button'
 import { useDownloads } from '@/components/player/DownloadsProvider'
 import { useOnline } from '@/lib/use-online'
+import { cn } from '@/lib/utils'
 
 export const Route = createFileRoute('/')({
   component: Home,
 })
 
+type Section = { status: 'idle' | 'loading' | 'done' | 'error'; tracks: Track[]; error?: string }
+const empty: Section = { status: 'idle', tracks: [] }
+
 function Home() {
   const online = useOnline()
   const [view, setView] = useState<AppView>('home')
   const [signInOpen, setSignInOpen] = useState(false)
-  const { saved } = useDownloads()
+  const [mobileNav, setMobileNav] = useState(false)
+  const [draft, setDraft] = useState('')
+  const [query, setQuery] = useState<{ q: string; nonce: number } | null>(null)
+  const [songs, setSongs] = useState<Section>(empty)
+  const [free, setFree] = useState<Section>(empty)
+
   const requireSignIn = () => setSignInOpen(true)
 
   useEffect(() => {
@@ -34,6 +50,66 @@ function Home() {
       navigator.serviceWorker.register('/sw.js').catch(() => {})
     }
   }, [])
+
+  useEffect(() => {
+    if (!online || !query?.q) {
+      setSongs(empty)
+      setFree(empty)
+      return
+    }
+    const controller = new AbortController()
+    const q = query.q
+
+    setSongs({ status: 'loading', tracks: [] })
+    setFree({ status: 'loading', tracks: [] })
+
+    searchTracks('youtube', q, controller.signal)
+      .then((tracks) => setSongs({ status: 'done', tracks }))
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setSongs({ status: 'error', tracks: [], error: e.message })
+      })
+
+    searchTracks('jamendo', q, controller.signal)
+      .then((tracks) => setFree({ status: 'done', tracks }))
+      .catch((e: Error) => {
+        if (e.name !== 'AbortError') setFree({ status: 'error', tracks: [], error: e.message })
+      })
+
+    return () => controller.abort()
+  }, [query, online])
+
+  const runSearch = (q: string) => {
+    const trimmed = q.trim()
+    if (!trimmed) return
+    rememberSearch(trimmed)
+    setDraft(trimmed)
+    setQuery({ q: trimmed, nonce: Date.now() })
+    setView('search')
+    setPlaylistId(null)
+    setMobileNav(false)
+  }
+
+  const clearSearch = () => {
+    setDraft('')
+    setQuery(null)
+    setSongs(empty)
+    setFree(empty)
+    setView('home')
+  }
+
+  const navigate = (next: AppView) => {
+    setView(next)
+    setPlaylistId(null)
+    setMobileNav(false)
+  }
+
+  const openPlaylist = (id: string) => {
+    setPlaylistId(id)
+    setView('playlist')
+    setMobileNav(false)
+  }
+
+  const showSearchResults = view === 'search' && query?.q
 
   return (
     <div className="tm-glow flex min-h-screen flex-col pb-28 lg:pb-24">
@@ -134,6 +210,7 @@ function Home() {
 
       <MobileNav view={view} onNavigate={setView} />
       <PlayerBar />
+      <KeyboardShortcuts />
       <MantraChat online={online} />
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
     </div>
