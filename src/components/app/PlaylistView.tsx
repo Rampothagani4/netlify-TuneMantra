@@ -1,275 +1,207 @@
-import { useState } from 'react'
-import { ChevronDown, ChevronUp, ListMusic, MoreHorizontal, Pencil, Play, Trash2 } from 'lucide-react'
+import { Download, ListMusic, Play, Shuffle, Trash2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { Input } from '@/components/ui/input'
 import { usePlayer } from '@/components/player/PlayerProvider'
-import { usePlaylists } from '@/components/player/PlaylistsProvider'
-import { TrackRow } from './TrackRow'
+import { useDownloads } from '@/components/player/DownloadsProvider'
+import { useIdentity } from '@/components/IdentityProvider'
+import { canDownload, formatTime, type Track } from '@/lib/tracks'
+import { TrackListSkeleton, TrackRow } from './TrackRow'
+import { cn } from '@/lib/utils'
 
-interface PlaylistDetailProps {
-  playlistId: string
+interface PlaylistViewProps {
+  title: string
+  subtitle?: string
+  description?: string
+  tracks: Track[]
+  coverGradient?: string
+  coverIcon?: React.ReactNode
+  loading?: boolean
+  emptyTitle?: string
+  emptyDescription?: string
+  emptyAction?: React.ReactNode
+  showDownloadAll?: boolean
   onRequireSignIn: () => void
-  onBack: () => void
-  onDeleted: () => void
+  onRemoveTrack?: (id: string) => void
 }
 
-export function PlaylistDetail({ playlistId, onRequireSignIn, onBack, onDeleted }: PlaylistDetailProps) {
-  const { getById, rename, remove, removeTrack, moveTrack, ready } = usePlaylists()
+export function PlaylistView({
+  title,
+  subtitle = 'Playlist',
+  description,
+  tracks,
+  coverGradient = 'from-saffron/50 to-primary/60',
+  coverIcon,
+  loading,
+  emptyTitle = 'Nothing here yet',
+  emptyDescription,
+  emptyAction,
+  showDownloadAll = false,
+  onRequireSignIn,
+  onRemoveTrack,
+}: PlaylistViewProps) {
   const player = usePlayer()
-  const playlist = getById(playlistId)
-  const [editing, setEditing] = useState(false)
-  const [nameDraft, setNameDraft] = useState(playlist?.name ?? '')
+  const downloads = useDownloads()
+  const { user } = useIdentity()
 
-  if (!ready) {
-    return <div className="h-32 animate-pulse rounded-xl bg-muted" />
+  const totalDuration = tracks.reduce((sum, t) => sum + (t.duration || 0), 0)
+  const downloadable = tracks.filter((t) => canDownload(t) && !downloads.isSaved(t.id))
+
+  const playAll = () => {
+    if (tracks.length) player.play(tracks[0], tracks)
   }
 
-  if (!playlist) {
-    return (
-      <div className="rounded-xl border border-dashed p-10 text-center">
-        <p className="text-muted-foreground">This playlist was removed.</p>
-        <Button className="mt-4 rounded-full" onClick={onBack}>
-          Back to library
-        </Button>
-      </div>
-    )
+  const shufflePlay = () => {
+    if (!tracks.length) return
+    const shuffled = [...tracks].sort(() => Math.random() - 0.5)
+    player.play(shuffled[0], shuffled)
   }
 
-  const tracks = playlist.tracks
-
-  const saveName = () => {
-    void rename(playlist.id, nameDraft)
-    setEditing(false)
-  }
-
-  return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end gap-4">
-        <div className="grid size-20 place-items-center rounded-lg bg-gradient-to-br from-primary/70 to-saffron/50 shadow-lg sm:size-28">
-          <ListMusic className="size-10 text-primary-foreground sm:size-14" />
-        </div>
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">Playlist</p>
-          {editing ? (
-            <form
-              className="mt-1 flex max-w-md gap-2"
-              onSubmit={(e) => {
-                e.preventDefault()
-                saveName()
-              }}
-            >
-              <Input
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                className="h-10 rounded-lg"
-                autoFocus
-              />
-              <Button type="submit" size="sm" className="rounded-full">
-                Save
-              </Button>
-              <Button type="button" size="sm" variant="ghost" onClick={() => setEditing(false)}>
-                Cancel
-              </Button>
-            </form>
-          ) : (
-            <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">{playlist.name}</h1>
-          )}
-          <p className="mt-1 text-sm text-muted-foreground">
-            {tracks.length} song{tracks.length === 1 ? '' : 's'} · on this device
-          </p>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          {tracks.length > 0 && (
-            <Button className="rounded-full" onClick={() => player.play(tracks[0], tracks)}>
-              <Play /> Play all
-            </Button>
-          )}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="outline" size="icon" className="rounded-full" aria-label="Playlist options">
-                <MoreHorizontal />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem
-                onSelect={() => {
-                  setNameDraft(playlist.name)
-                  setEditing(true)
-                }}
-              >
-                <Pencil /> Rename
-              </DropdownMenuItem>
-              <DropdownMenuItem
-                onSelect={() => {
-                  void remove(playlist.id).then(onDeleted)
-                }}
-              >
-                <Trash2 /> Delete playlist
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
-
-      {tracks.length === 0 ? (
-        <div className="rounded-xl border border-dashed p-10 text-center">
-          <p className="text-sm text-muted-foreground">
-            This playlist is empty. Use <strong>Add to playlist</strong> on any song.
-          </p>
-          <Button className="mt-4 rounded-full" variant="secondary" onClick={onBack}>
-            Back to library
-          </Button>
-        </div>
-      ) : (
-        <ul className="space-y-0.5">
-          {tracks.map((track, i) => (
-            <TrackRow
-              key={track.id}
-              track={track}
-              list={tracks}
-              position={i + 1}
-              onRequireSignIn={onRequireSignIn}
-              trailing={
-                <span className="flex items-center gap-0.5">
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={i === 0}
-                    aria-label="Move up"
-                    onClick={() => void moveTrack(playlist.id, track.id, -1)}
-                  >
-                    <ChevronUp />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    disabled={i === tracks.length - 1}
-                    aria-label="Move down"
-                    onClick={() => void moveTrack(playlist.id, track.id, 1)}
-                  >
-                    <ChevronDown />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    aria-label={`Remove ${track.title} from playlist`}
-                    onClick={() => void removeTrack(playlist.id, track.id)}
-                  >
-                    <Trash2 />
-                  </Button>
-                </span>
-              }
-            />
-          ))}
-        </ul>
-      )}
-    </div>
-  )
-}
-
-interface LibraryViewProps {
-  onRequireSignIn: () => void
-  onOpenPlaylist: (id: string) => void
-  onBrowse: () => void
-}
-
-export function LibraryView({ onRequireSignIn, onOpenPlaylist, onBrowse }: LibraryViewProps) {
-  const { playlists, ready, create } = usePlaylists()
-  const [creating, setCreating] = useState(false)
-  const [name, setName] = useState('')
-
-  const submitCreate = async (e: React.FormEvent) => {
-    e.preventDefault()
-    const pl = await create(name)
-    setName('')
-    setCreating(false)
-    onOpenPlaylist(pl.id)
+  const downloadAll = async () => {
+    if (!user) {
+      onRequireSignIn()
+      return
+    }
+    for (const track of downloadable) {
+      await downloads.download(track)
+    }
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-3xl font-extrabold tracking-tight sm:text-4xl">Your Library</h1>
-          <p className="mt-1 text-muted-foreground">
-            Playlists stay on this device. Liked songs and downloads are in the sidebar.
-          </p>
-        </div>
-        {!creating ? (
-          <Button className="rounded-full" onClick={() => setCreating(true)}>
-            Create playlist
-          </Button>
-        ) : (
-          <form onSubmit={(e) => void submitCreate(e)} className="flex flex-wrap gap-2">
-            <Input
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Playlist name"
-              className="h-10 w-48 rounded-full"
-              autoFocus
-            />
-            <Button type="submit" className="rounded-full">
-              Create
-            </Button>
-            <Button type="button" variant="ghost" className="rounded-full" onClick={() => setCreating(false)}>
-              Cancel
-            </Button>
-          </form>
+    <section className="space-y-0">
+      {/* Header */}
+      <div
+        className={cn(
+          'relative -mx-4 overflow-hidden rounded-t-2xl px-6 pt-8 pb-6 sm:-mx-6 sm:px-8',
+          `bg-gradient-to-b ${coverGradient} to-transparent`,
         )}
+      >
+        <div className="flex flex-col gap-6 sm:flex-row sm:items-end">
+          <div
+            className={cn(
+              'mx-auto flex size-40 shrink-0 items-center justify-center rounded-lg shadow-2xl sm:mx-0 sm:size-52',
+              `bg-gradient-to-br ${coverGradient}`,
+            )}
+          >
+            {coverIcon ?? <ListMusic className="size-16 text-white/90 drop-shadow" aria-hidden />}
+          </div>
+
+          <div className="min-w-0 flex-1 space-y-2 text-center sm:text-left">
+            <p className="text-xs font-semibold uppercase tracking-wider text-white/80">{subtitle}</p>
+            <h1 className="font-display text-4xl font-extrabold tracking-tight sm:text-5xl lg:text-6xl">
+              {title}
+            </h1>
+            {description && <p className="max-w-xl text-sm text-white/80">{description}</p>}
+            <p className="text-sm text-muted-foreground">
+              {tracks.length > 0
+                ? `${tracks.length} song${tracks.length === 1 ? '' : 's'}${totalDuration ? ` · about ${formatTime(totalDuration)}` : ''}`
+                : 'Empty playlist'}
+            </p>
+          </div>
+        </div>
       </div>
 
-      {!ready && <div className="h-24 animate-pulse rounded-xl bg-muted" />}
+      {/* Action bar – always show when there are tracks */}
+      {tracks.length > 0 && (
+        <div className="flex flex-wrap items-center gap-3 px-1 py-5">
+          <Button
+            size="lg"
+            className="size-14 rounded-full bg-primary p-0 text-primary-foreground shadow-lg transition-transform hover:scale-105 hover:bg-primary/90"
+            onClick={playAll}
+            aria-label="Play all"
+          >
+            <Play className="size-6 fill-current" />
+          </Button>
 
-      {ready && playlists.length === 0 && (
-        <div className="rounded-2xl border border-dashed p-10 text-center">
-          <ListMusic className="mx-auto size-10 text-primary" aria-hidden />
-          <h2 className="mt-4 font-display text-xl font-bold">Create your first playlist</h2>
-          <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">
-            Save mixes on this device, then add songs from search or Home with “Add to playlist”.
-          </p>
-          <div className="mt-5 flex justify-center gap-2">
-            <Button className="rounded-full" onClick={() => setCreating(true)}>
-              Create playlist
+          <Button
+            variant="ghost"
+            size="icon"
+            className="size-10 rounded-full text-muted-foreground hover:text-foreground"
+            onClick={shufflePlay}
+            aria-label="Shuffle play"
+          >
+            <Shuffle className="size-5" />
+          </Button>
+
+          {showDownloadAll && downloadable.length > 0 && (
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-10 rounded-full text-muted-foreground hover:text-saffron"
+              onClick={() => void downloadAll()}
+              aria-label={`Download ${downloadable.length} tracks for offline`}
+              title={user ? `Download ${downloadable.length} free tracks` : 'Sign in to download'}
+            >
+              <Download className="size-5" />
             </Button>
-            <Button variant="outline" className="rounded-full" onClick={onBrowse}>
-              Discover music
-            </Button>
+          )}
+
+          <div className="ml-auto hidden items-center gap-2 text-sm text-muted-foreground sm:flex">
+            {showDownloadAll && downloadable.length > 0 ? (
+              <>
+                <Download className="size-4" />
+                <span>{downloadable.length} free to keep</span>
+              </>
+            ) : tracks.every((t) => downloads.isSaved(t.id)) ? (
+              <>
+                <Download className="size-4 text-saffron" />
+                <span>All on this device</span>
+              </>
+            ) : null}
           </div>
         </div>
       )}
 
-      {ready && playlists.length > 0 && (
-        <ul className="grid gap-2 sm:grid-cols-2">
-          {playlists.map((pl) => (
-            <li key={pl.id}>
-              <button
-                type="button"
-                onClick={() => onOpenPlaylist(pl.id)}
-                className="flex w-full items-center gap-3 rounded-xl bg-card/50 p-3 text-left transition-colors hover:bg-card focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-              >
-                <div className="grid size-14 place-items-center rounded-md bg-gradient-to-br from-primary/50 to-saffron/40">
-                  <ListMusic className="size-6 text-primary-foreground" />
-                </div>
-                <div className="min-w-0 flex-1">
-                  <p className="truncate font-semibold">{pl.name}</p>
-                  <p className="text-sm text-muted-foreground">
-                    {pl.tracks.length} song{pl.tracks.length === 1 ? '' : 's'}
-                  </p>
-                </div>
-              </button>
-            </li>
-          ))}
-        </ul>
+      {loading && (
+        <div className="pt-4">
+          <TrackListSkeleton rows={6} />
+        </div>
       )}
 
-      {/* keep prop used for future gated actions */}
-      <span className="sr-only">{onRequireSignIn ? 'ready' : ''}</span>
-    </div>
+      {!loading && tracks.length === 0 && (
+        <div className="rounded-2xl border border-dashed p-10 text-center">
+          <ListMusic className="mx-auto size-12 text-muted-foreground" aria-hidden />
+          <h2 className="mt-4 font-display text-xl font-bold">{emptyTitle}</h2>
+          {emptyDescription && (
+            <p className="mx-auto mt-2 max-w-sm text-sm text-muted-foreground">{emptyDescription}</p>
+          )}
+          {emptyAction && <div className="mt-6 flex flex-wrap justify-center gap-3">{emptyAction}</div>}
+        </div>
+      )}
+
+      {!loading && tracks.length > 0 && (
+        <div className="pt-1">
+          <div className="mb-1 grid grid-cols-[auto_1fr_auto] items-center gap-3 border-b border-border/40 px-2 pb-2 text-xs font-medium uppercase tracking-wider text-muted-foreground sm:grid-cols-[2.5rem_1fr_1fr_4rem_auto]">
+            <span className="hidden text-center sm:block">#</span>
+            <span>Title</span>
+            <span className="hidden sm:block">Artist</span>
+            <span className="hidden text-right sm:block">Time</span>
+            <span className="w-10" />
+          </div>
+
+          <ul className="space-y-0.5">
+            {tracks.map((track, i) => (
+              <TrackRow
+                key={track.id}
+                track={track}
+                list={tracks}
+                position={i + 1}
+                onRequireSignIn={onRequireSignIn}
+                trailing={
+                  onRemoveTrack ? (
+                    <Button
+                      variant="ghost"
+                      size="icon-sm"
+                      aria-label={`Remove ${track.title}`}
+                      onClick={() => onRemoveTrack(track.id)}
+                    >
+                      <Trash2 />
+                    </Button>
+                  ) : undefined
+                }
+              />
+            ))}
+          </ul>
+        </div>
+      )}
+    </section>
   )
 }

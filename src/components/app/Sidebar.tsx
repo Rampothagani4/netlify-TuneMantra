@@ -1,89 +1,48 @@
 import {
+  Download,
   Heart,
-  HardDriveDownload,
   Home,
   Library,
-  ListMusic,
-  LogOut,
   Plus,
   Search,
-  Wifi,
-  WifiOff,
 } from 'lucide-react'
-import { logout } from '@netlify/identity'
-import { toast } from 'sonner'
-import { Button } from '@/components/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu'
-import { useIdentity } from '@/components/IdentityProvider'
-import { useDownloads } from '@/components/player/DownloadsProvider'
-import { usePlaylists } from '@/components/player/PlaylistsProvider'
-import { useReactions } from '@/components/player/ReactionsProvider'
-import { cn } from '@/lib/utils'
 import { Logo } from './AppHeader'
+import { cn } from '@/lib/utils'
+import { useDownloads } from '@/components/player/DownloadsProvider'
+import { useIdentity } from '@/components/IdentityProvider'
 
-export type AppView = 'home' | 'search' | 'liked' | 'downloads' | 'library' | 'playlist'
-
-const NAV: { id: AppView; label: string; icon: typeof Home }[] = [
-  { id: 'home', label: 'Home', icon: Home },
-  { id: 'search', label: 'Search', icon: Search },
-  { id: 'library', label: 'Your Library', icon: Library },
-  { id: 'liked', label: 'Liked Songs', icon: Heart },
-  { id: 'downloads', label: 'Downloads', icon: HardDriveDownload },
-]
+export type AppView = 'home' | 'search' | 'library' | 'liked' | 'downloads' | 'playlist'
 
 interface SidebarProps {
   view: AppView
   onNavigate: (view: AppView) => void
-  onOpenPlaylist: (id: string) => void
-  activePlaylistId?: string | null
-  online: boolean
   onSignIn: () => void
-  className?: string
 }
 
-export function Sidebar({
-  view,
-  onNavigate,
-  onOpenPlaylist,
-  activePlaylistId,
-  online,
-  onSignIn,
-  className,
-}: SidebarProps) {
-  const { user, ready } = useIdentity()
+const NAV = [
+  { id: 'home' as const, label: 'Home', icon: Home },
+  { id: 'search' as const, label: 'Search', icon: Search },
+  { id: 'library' as const, label: 'Your Library', icon: Library },
+  { id: 'liked' as const, label: 'Liked Songs', icon: Heart },
+  { id: 'downloads' as const, label: 'Downloads', icon: Download },
+]
+
+export function Sidebar({ view, onNavigate, onSignIn }: SidebarProps) {
   const { saved } = useDownloads()
-  const { reacted } = useReactions()
-  const { playlists, create } = usePlaylists()
-  const likedCount = reacted.filter((r) => r.reaction === 'like' || r.reaction === 'love').length
-  const initial = (user?.name || user?.email || '?').charAt(0).toUpperCase()
+  const { user } = useIdentity()
 
   return (
     <aside
-      className={cn(
-        'flex h-full flex-col gap-2 rounded-xl bg-sidebar p-3 text-sidebar-foreground',
-        className,
-      )}
+      className="hidden h-[calc(100vh-5.5rem)] w-[15.5rem] shrink-0 flex-col gap-2 rounded-xl bg-sidebar p-3 text-sidebar-foreground lg:flex"
+      aria-label="Main navigation"
     >
-      <div className="px-2 pt-1 pb-2">
+      <div className="px-2 pt-1 pb-3">
         <Logo />
       </div>
 
       <nav className="flex flex-col gap-0.5" aria-label="Main">
         {NAV.map(({ id, label, icon: Icon }) => {
-          const active = view === id || (id === 'library' && view === 'playlist')
-          const badge =
-            id === 'downloads' && saved.length > 0
-              ? saved.length
-              : id === 'liked' && likedCount > 0
-                ? likedCount
-                : null
+          const active = view === id
           return (
             <button
               key={id}
@@ -93,16 +52,17 @@ export function Sidebar({
                 'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
                 'hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
                 'focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
-                active
-                  ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                  : 'text-muted-foreground',
+                active && 'bg-sidebar-accent text-sidebar-accent-foreground',
               )}
             >
-              <Icon className={cn('size-5 shrink-0', active && 'text-primary')} />
+              <Icon
+                className={cn('size-5 shrink-0', active ? 'text-primary' : 'text-muted-foreground')}
+                aria-hidden
+              />
               <span className="flex-1 text-left">{label}</span>
-              {badge != null && (
-                <span className="rounded-full bg-primary/20 px-1.5 text-xs tabular-nums text-primary">
-                  {badge}
+              {id === 'downloads' && saved.length > 0 && (
+                <span className="rounded-full bg-primary/20 px-1.5 text-[10px] font-semibold text-primary">
+                  {saved.length}
                 </span>
               )}
             </button>
@@ -110,108 +70,103 @@ export function Sidebar({
         })}
       </nav>
 
-      <div className="mt-2 flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-sidebar-border/60 bg-background/40">
-        <div className="flex items-center justify-between px-3 pt-3 pb-1">
-          <span className="text-xs font-semibold tracking-wide text-muted-foreground uppercase">
+      <div className="mt-4 flex flex-1 flex-col overflow-hidden rounded-lg bg-black/20 p-3">
+        <div className="mb-2 flex items-center justify-between px-1">
+          <span className="text-[11px] font-semibold tracking-wider text-muted-foreground uppercase">
             Playlists
           </span>
           <button
             type="button"
-            onClick={() => void create('My playlist').then((pl) => onOpenPlaylist(pl.id))}
-            className="rounded-md p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
+            className="rounded-full p-1 text-muted-foreground hover:bg-sidebar-accent hover:text-foreground"
             aria-label="Create playlist"
+            onClick={() => (user ? onNavigate('downloads') : onSignIn())}
           >
             <Plus className="size-4" />
           </button>
         </div>
-        <div className="min-h-0 flex-1 overflow-y-auto px-1.5 pb-2">
-          {playlists.length === 0 ? (
-            <p className="px-2 py-2 text-xs leading-relaxed text-muted-foreground">
+
+        <div className="flex-1 space-y-1 overflow-y-auto text-sm">
+          <button
+            type="button"
+            onClick={() => onNavigate('liked')}
+            className={cn(
+              'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-sidebar-accent',
+              view === 'liked' && 'bg-sidebar-accent',
+            )}
+          >
+            <div className="grid size-10 place-items-center rounded bg-gradient-to-br from-indigo-500 to-purple-600">
+              <Heart className="size-4 fill-white text-white" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-medium">Liked Songs</p>
+              <p className="truncate text-xs text-muted-foreground">Playlist</p>
+            </div>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => onNavigate('downloads')}
+            className={cn(
+              'flex w-full items-center gap-3 rounded-md px-2 py-2 text-left transition-colors hover:bg-sidebar-accent',
+              view === 'downloads' && 'bg-sidebar-accent',
+            )}
+          >
+            <div className="grid size-10 place-items-center rounded bg-gradient-to-br from-saffron/80 to-primary/80">
+              <Download className="size-4 text-white" />
+            </div>
+            <div className="min-w-0">
+              <p className="truncate font-medium">My downloads</p>
+              <p className="truncate text-xs text-muted-foreground">
+                {saved.length ? `${saved.length} songs · offline` : 'Playlist'}
+              </p>
+            </div>
+          </button>
+
+          {!user && (
+            <p className="px-2 pt-3 text-xs text-muted-foreground">
+              Sign in to create playlists and download free tracks.
+            </p>
+          )}
+
+          {user && saved.length === 0 && (
+            <p className="px-2 pt-3 text-xs text-muted-foreground">
               Create a playlist, then add songs from the ⋯ menu on any track.
             </p>
-          ) : (
-            <ul className="space-y-0.5">
-              {playlists.map((pl) => (
-                <li key={pl.id}>
-                  <button
-                    type="button"
-                    onClick={() => onOpenPlaylist(pl.id)}
-                    className={cn(
-                      'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-sm transition-colors',
-                      'hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none',
-                      activePlaylistId === pl.id
-                        ? 'bg-sidebar-accent text-sidebar-accent-foreground'
-                        : 'text-muted-foreground',
-                    )}
-                  >
-                    <ListMusic className="size-3.5 shrink-0" />
-                    <span className="min-w-0 flex-1 truncate">{pl.name}</span>
-                    <span className="text-xs tabular-nums opacity-70">{pl.tracks.length}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
           )}
         </div>
-      </div>
-
-      <div className="mt-auto space-y-2 border-t border-sidebar-border/60 pt-3">
-        <div
-          className={cn(
-            'flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs',
-            online ? 'border-sidebar-border text-muted-foreground' : 'border-saffron/50 text-saffron',
-          )}
-          role="status"
-        >
-          {online ? <Wifi className="size-3.5" aria-hidden /> : <WifiOff className="size-3.5" aria-hidden />}
-          {online ? 'Online' : 'Offline'}
-        </div>
-
-        {ready && !user && (
-          <Button variant="outline" className="w-full rounded-full" onClick={onSignIn}>
-            Sign in
-          </Button>
-        )}
-
-        {user && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                className="flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left hover:bg-sidebar-accent focus-visible:ring-2 focus-visible:ring-sidebar-ring focus-visible:outline-none"
-              >
-                <span className="grid size-8 place-items-center overflow-hidden rounded-full bg-primary/20 text-sm font-medium text-primary ring-1 ring-border">
-                  {user.pictureUrl ? (
-                    <img src={user.pictureUrl} alt="" className="size-full object-cover" />
-                  ) : (
-                    initial
-                  )}
-                </span>
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">{user.name || 'Listener'}</span>
-                  <span className="block truncate text-xs text-muted-foreground">{user.email}</span>
-                </span>
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="start" className="w-56">
-              <DropdownMenuLabel className="font-normal">
-                <span className="block font-medium">{user.name || 'Listener'}</span>
-                <span className="block text-xs text-muted-foreground">{user.email}</span>
-              </DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                onSelect={() =>
-                  void logout()
-                    .then(() => toast.success('Signed out. Your downloads stay on this device.'))
-                    .catch(() => toast.error('Sign out failed'))
-                }
-              >
-                <LogOut /> Sign out
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
       </div>
     </aside>
+  )
+}
+
+/** Mobile bottom-style nav for smaller screens */
+export function MobileNav({ view, onNavigate }: { view: AppView; onNavigate: (v: AppView) => void }) {
+  const items = [
+    { id: 'home' as const, label: 'Home', icon: Home },
+    { id: 'search' as const, label: 'Search', icon: Search },
+    { id: 'library' as const, label: 'Library', icon: Library },
+    { id: 'downloads' as const, label: 'Downloads', icon: Download },
+  ]
+
+  return (
+    <nav
+      className="fixed inset-x-0 bottom-[4.25rem] z-30 flex justify-around border-t bg-background/95 px-2 py-1.5 backdrop-blur-xl lg:hidden"
+      aria-label="Mobile navigation"
+    >
+      {items.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          onClick={() => onNavigate(id)}
+          className={cn(
+            'flex flex-1 flex-col items-center gap-0.5 rounded-lg py-1.5 text-[10px] font-medium',
+            view === id ? 'text-primary' : 'text-muted-foreground',
+          )}
+        >
+          <Icon className="size-5" />
+          {label}
+        </button>
+      ))}
+    </nav>
   )
 }

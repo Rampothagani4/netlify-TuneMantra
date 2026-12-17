@@ -1,20 +1,28 @@
 import { useEffect, useState, type FormEvent } from 'react'
-import { Leaf, Search, Sparkles, WifiOff } from 'lucide-react'
+import { Download, Leaf, Play, Search, Shuffle, Sparkles, WifiOff } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
-import type { Track } from '@/lib/tracks'
+import { canDownload, type Track } from '@/lib/tracks'
 import { TrackListSkeleton, TrackRow } from './TrackRow'
 import { searchTracks } from './search-api'
+import { usePlayer } from '@/components/player/PlayerProvider'
+import { useDownloads } from '@/components/player/DownloadsProvider'
+import { useIdentity } from '@/components/IdentityProvider'
 
 const MOODS = [
+  'Latest Telugu songs',
+  'Thaman S hits',
+  'Devi Sri Prasad hits',
+  'Sid Sriram melodies',
+  'Anirudh mass songs',
+  'A. R. Rahman',
+  'Telugu love songs',
+  'Tamil kuthu songs',
+  'Malayalam melodies',
+  'Kannada hits',
+  'Ilaiyaraaja classics',
   'Arijit Singh',
   'Lo-fi study beats',
-  'A. R. Rahman',
-  '90s rock anthems',
-  'Late night jazz',
-  'Punjabi hits',
-  'Coldplay',
-  'Carnatic fusion',
 ]
 
 type Status = 'idle' | 'loading' | 'done' | 'error'
@@ -73,8 +81,7 @@ export function DiscoverView({ online, onRequireSignIn }: DiscoverViewProps) {
             Find a song. <span className="text-primary">Keep it forever.</span>
           </h1>
           <p className="mt-3 max-w-reading text-muted-foreground">
-            Search any song and it plays instantly as audio, with no video. Free tracks from independent
-            artists can be saved to your device for listening offline.
+            Search any song — it plays as audio. Free Creative Commons tracks can be saved offline.
           </p>
         </div>
         <form onSubmit={submit} role="search" className="flex gap-2">
@@ -87,7 +94,7 @@ export function DiscoverView({ online, onRequireSignIn }: DiscoverViewProps) {
               id="tm-search"
               value={draft}
               onChange={(e) => setDraft(e.target.value)}
-              placeholder="Songs, artists, moods…"
+              placeholder="Search songs, singers, music directors…"
               className="h-12 rounded-full pl-10 text-base"
               autoComplete="off"
               disabled={!online}
@@ -99,8 +106,8 @@ export function DiscoverView({ online, onRequireSignIn }: DiscoverViewProps) {
         </form>
         {!online ? (
           <p className="flex items-center gap-2 rounded-xl border border-dashed p-4 text-sm text-muted-foreground">
-            <WifiOff className="size-4 shrink-0" aria-hidden /> You're offline. Search is paused, but everything
-            in My downloads still plays.
+            <WifiOff className="size-4 shrink-0" aria-hidden /> You&apos;re offline. Search is paused, but
+            everything in My downloads still plays.
           </p>
         ) : (
           <div className="flex flex-wrap gap-2" aria-label="Quick picks">
@@ -109,7 +116,7 @@ export function DiscoverView({ online, onRequireSignIn }: DiscoverViewProps) {
                 key={mood}
                 type="button"
                 onClick={() => runMood(mood)}
-                className="rounded-full border bg-card px-3.5 py-1.5 text-sm transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none motion-reduce:transition-none"
+                className="rounded-full border bg-card px-3.5 py-1.5 text-sm transition-colors hover:border-primary hover:text-primary focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
               >
                 {mood}
               </button>
@@ -119,37 +126,40 @@ export function DiscoverView({ online, onRequireSignIn }: DiscoverViewProps) {
       </section>
 
       {online && query && (
-        <ResultSection
+        <PlaylistSection
           icon={<Sparkles className="size-4 text-primary" aria-hidden />}
           title={`Songs for “${query.q}”`}
           hint="Streamed as audio from YouTube"
           section={songs}
           emptyText="No songs matched. Try an artist name or a different spelling."
           onRequireSignIn={onRequireSignIn}
+          showDownloadAll={false}
         />
       )}
 
       {online && (
-        <ResultSection
+        <PlaylistSection
           icon={<Leaf className="size-4 text-saffron" aria-hidden />}
           title={query ? 'Free to keep' : 'Free to keep this week'}
           hint="Creative Commons music from independent artists on Jamendo. Download to play offline."
           section={free}
           emptyText="No free tracks matched this search."
           onRequireSignIn={onRequireSignIn}
+          showDownloadAll
         />
       )}
     </div>
   )
 }
 
-function ResultSection({
+function PlaylistSection({
   icon,
   title,
   hint,
   section,
   emptyText,
   onRequireSignIn,
+  showDownloadAll,
 }: {
   icon: React.ReactNode
   title: string
@@ -157,16 +167,80 @@ function ResultSection({
   section: Section
   emptyText: string
   onRequireSignIn: () => void
+  showDownloadAll?: boolean
 }) {
+  const player = usePlayer()
+  const downloads = useDownloads()
+  const { user } = useIdentity()
+  const tracks = section.tracks
+  const downloadable = tracks.filter((t) => canDownload(t) && !downloads.isSaved(t.id))
+
+  const playAll = () => {
+    if (tracks.length) player.play(tracks[0], tracks)
+  }
+
+  const shufflePlay = () => {
+    if (!tracks.length) return
+    const shuffled = [...tracks].sort(() => Math.random() - 0.5)
+    player.play(shuffled[0], shuffled)
+  }
+
+  const downloadAll = async () => {
+    if (!user) {
+      onRequireSignIn()
+      return
+    }
+    for (const track of downloadable) {
+      await downloads.download(track)
+    }
+  }
+
   return (
-    <section aria-busy={section.status === 'loading'}>
-      <div className="mb-3 flex items-baseline justify-between gap-4">
-        <h2 className="flex items-center gap-2 font-display text-xl font-bold">
-          {icon}
-          {title}
-        </h2>
+    <section aria-busy={section.status === 'loading'} className="space-y-4">
+      <div className="flex flex-wrap items-end justify-between gap-4">
+        <div>
+          <h2 className="flex items-center gap-2 font-display text-xl font-bold">
+            {icon}
+            {title}
+          </h2>
+          <p className="mt-1 text-sm text-muted-foreground">{hint}</p>
+        </div>
+
+        {section.status === 'done' && tracks.length > 0 && (
+          <div className="flex items-center gap-2">
+            <Button
+              size="icon"
+              className="size-11 rounded-full bg-primary text-primary-foreground shadow hover:scale-105 hover:bg-primary/90"
+              onClick={playAll}
+              aria-label="Play all"
+            >
+              <Play className="size-5 fill-current" />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon"
+              className="size-10 rounded-full text-muted-foreground hover:text-foreground"
+              onClick={shufflePlay}
+              aria-label="Shuffle"
+            >
+              <Shuffle className="size-5" />
+            </Button>
+            {showDownloadAll && downloadable.length > 0 && (
+              <Button
+                variant="ghost"
+                size="icon"
+                className="size-10 rounded-full text-muted-foreground hover:text-saffron"
+                onClick={() => void downloadAll()}
+                aria-label={`Download ${downloadable.length} free tracks`}
+                title={user ? `Download ${downloadable.length}` : 'Sign in to download'}
+              >
+                <Download className="size-5" />
+              </Button>
+            )}
+          </div>
+        )}
       </div>
-      <p className="-mt-2 mb-3 text-sm text-muted-foreground">{hint}</p>
+
       {section.status === 'loading' && <TrackListSkeleton />}
       {section.status === 'error' && (
         <p role="alert" className="rounded-xl border border-destructive/40 bg-destructive/10 p-4 text-sm">

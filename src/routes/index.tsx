@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
 import { createFileRoute } from '@tanstack/react-router'
-import { Menu } from 'lucide-react'
-import { Button } from '@/components/ui/button'
-import { Sheet, SheetContent, SheetTrigger } from '@/components/ui/sheet'
+import { Download, Heart } from 'lucide-react'
+import { AppHeader } from '@/components/app/AppHeader'
+import { DiscoverView } from '@/components/app/DiscoverView'
 import { DownloadsView } from '@/components/app/DownloadsView'
 import { HomeFeed } from '@/components/app/HomeFeed'
 import { LikedView } from '@/components/app/LikedView'
@@ -15,10 +15,10 @@ import { SearchResults } from '@/components/app/SearchResults'
 import { LatestTeluguRow, SouthCinema } from '@/components/app/SouthCinema'
 import { Sidebar, type AppView } from '@/components/app/Sidebar'
 import { SignInDialog } from '@/components/app/SignInDialog'
-import { KeyboardShortcuts } from '@/components/app/KeyboardShortcuts'
-import { searchTracks } from '@/components/app/search-api'
-import { rememberSearch } from '@/lib/recent-searches'
-import type { Track } from '@/lib/tracks'
+import { Sidebar, MobileNav, type AppView } from '@/components/app/Sidebar'
+import { PlaylistView } from '@/components/app/PlaylistView'
+import { Button } from '@/components/ui/button'
+import { useDownloads } from '@/components/player/DownloadsProvider'
 import { useOnline } from '@/lib/use-online'
 import { cn } from '@/lib/utils'
 
@@ -32,7 +32,6 @@ const empty: Section = { status: 'idle', tracks: [] }
 function Home() {
   const online = useOnline()
   const [view, setView] = useState<AppView>('home')
-  const [playlistId, setPlaylistId] = useState<string | null>(null)
   const [signInOpen, setSignInOpen] = useState(false)
   const [mobileNav, setMobileNav] = useState(false)
   const [draft, setDraft] = useState('')
@@ -113,162 +112,135 @@ function Home() {
   const showSearchResults = view === 'search' && query?.q
 
   return (
-    <div className="tm-glow flex h-dvh flex-col overflow-hidden">
-      <div className="flex min-h-0 flex-1 gap-2 p-2 pb-0">
-        <Sidebar
-          view={view}
-          onNavigate={navigate}
-          onOpenPlaylist={openPlaylist}
-          activePlaylistId={playlistId}
-          online={online}
-          onSignIn={requireSignIn}
-          className="hidden w-[15.5rem] shrink-0 lg:flex"
-        />
+    <div className="tm-glow flex min-h-screen flex-col pb-28 lg:pb-24">
+      {/* Mobile top bar */}
+      <header className="sticky top-0 z-30 border-b bg-background/80 backdrop-blur-xl lg:hidden">
+        <div className="flex h-14 items-center justify-between gap-3 px-4">
+          <span className="font-display text-lg font-extrabold tracking-tight">
+            Tune<span className="text-primary">Mantra</span>
+          </span>
+          <AppHeader online={online} onSignIn={requireSignIn} compact />
+        </div>
+      </header>
 
-        <div className="flex min-w-0 flex-1 flex-col overflow-hidden rounded-xl bg-card/30">
-          <header className="sticky top-0 z-20 flex items-center gap-3 border-b border-border/40 bg-background/70 px-3 py-3 backdrop-blur-xl sm:px-5">
-            <Sheet open={mobileNav} onOpenChange={setMobileNav}>
-              <SheetTrigger asChild>
-                <Button variant="ghost" size="icon" className="lg:hidden" aria-label="Open menu">
-                  <Menu className="size-5" />
-                </Button>
-              </SheetTrigger>
-              <SheetContent side="left" className="w-[17rem] border-sidebar-border bg-sidebar p-0">
-                <Sidebar
-                  view={view}
-                  onNavigate={navigate}
-                  onOpenPlaylist={openPlaylist}
-                  activePlaylistId={playlistId}
-                  online={online}
-                  onSignIn={requireSignIn}
-                  className="h-full rounded-none border-0"
-                />
-              </SheetContent>
-            </Sheet>
+      <div className="mx-auto flex w-full max-w-[1600px] flex-1 gap-2 p-2 sm:p-3">
+        <Sidebar view={view} onNavigate={setView} onSignIn={requireSignIn} />
 
-            <SearchBox
-              value={draft}
-              onChange={setDraft}
-              onSearch={runSearch}
-              onClear={clearSearch}
-              onFocus={() => {
-                if (view !== 'search') {
-                  setView('search')
-                  setPlaylistId(null)
-                }
-              }}
-              disabled={!online}
-            />
-          </header>
+        <main className="min-w-0 flex-1 overflow-y-auto rounded-xl bg-card/40">
+          <div className="sticky top-0 z-20 hidden items-center justify-end gap-4 border-b border-border/40 bg-background/70 px-4 py-3 backdrop-blur-xl lg:flex">
+            <AppHeader online={online} onSignIn={requireSignIn} compact />
+          </div>
 
-          <main
-            className={cn(
-              'min-h-0 flex-1 overflow-y-auto px-3 py-6 sm:px-6',
-              'lg:grid lg:grid-cols-[minmax(0,1fr)_20rem] lg:gap-8 lg:overflow-hidden',
+          <div className="px-4 py-6 sm:px-6">
+            {(view === 'home' || view === 'search') && (
+              <DiscoverView online={online} onRequireSignIn={requireSignIn} />
             )}
-          >
-            <div className="min-w-0 lg:overflow-y-auto lg:pr-2">
-              {view === 'home' && (
-                <HomeFeed online={online} onRequireSignIn={requireSignIn} onSearch={runSearch} />
-              )}
 
-              {view === 'search' && showSearchResults && (
-                <SearchResults
-                  query={query!.q}
-                  songs={songs}
-                  free={free}
-                  onRequireSignIn={requireSignIn}
-                  onSearch={runSearch}
-                  online={online}
-                />
-              )}
-
-              {view === 'search' && !showSearchResults && (
-                <div className="space-y-8">
-                  <div className="space-y-3">
-                    <h1 className="font-display text-2xl font-bold">Search</h1>
-                    <p className="text-muted-foreground">
-                      Type a song, movie, singer, music director or hero above, or start with one of these.
-                    </p>
-                    <div className="flex flex-wrap gap-2 pt-1">
-                      {[
-                        'Latest Telugu songs',
-                        'Telugu love songs',
-                        'Thaman S hits',
-                        'Devi Sri Prasad hits',
-                        'Sid Sriram melodies',
-                        'Anirudh mass songs',
-                        'Ilaiyaraaja classics',
-                        'A. R. Rahman',
-                        'Arijit Singh',
-                        'Lo-fi',
-                      ].map((m) => (
-                        <button
-                          key={m}
-                          type="button"
-                          onClick={() => runSearch(m)}
-                          className="rounded-full border bg-card px-3.5 py-1.5 text-sm hover:border-primary hover:text-primary"
-                        >
-                          {m}
-                        </button>
-                      ))}
-                    </div>
-                  </div>
-                  <LatestTeluguRow online={online} />
-                  <SouthCinema online={online} onSearch={runSearch} />
+            {view === 'library' && (
+              <div className="space-y-8">
+                <div>
+                  <h1 className="font-display text-3xl font-extrabold tracking-tight">Your Library</h1>
+                  <p className="mt-1 text-muted-foreground">Playlists, downloads and liked songs</p>
                 </div>
-              )}
-
-              {view === 'liked' && (
-                <LikedView onRequireSignIn={requireSignIn} onBrowse={() => navigate('home')} />
-              )}
-
-              {view === 'downloads' && (
-                <DownloadsView onBrowse={() => navigate('home')} onRequireSignIn={requireSignIn} />
-              )}
-
-              {view === 'library' && (
-                <LibraryView
-                  onRequireSignIn={requireSignIn}
-                  onOpenPlaylist={openPlaylist}
-                  onBrowse={() => navigate('home')}
-                />
-              )}
-
-              {view === 'playlist' && playlistId && (
-                <PlaylistDetail
-                  playlistId={playlistId}
-                  onRequireSignIn={requireSignIn}
-                  onBack={() => navigate('library')}
-                  onDeleted={() => navigate('library')}
-                />
-              )}
-
-              <p className="mt-10 pb-4 text-xs text-muted-foreground">
-                Songs stream as audio through YouTube. Free tracks come from independent artists on{' '}
-                <a
-                  href="https://www.jamendo.com"
-                  className="underline underline-offset-2 hover:text-foreground"
-                >
-                  Jamendo
-                </a>{' '}
-                under Creative Commons licenses.
-              </p>
-            </div>
-
-            <div className="hidden lg:block lg:overflow-y-auto">
-              <div className="sticky top-0">
-                <NowPlaying />
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                  <LibraryCard
+                    title="Liked Songs"
+                    subtitle="Playlist"
+                    gradient="from-indigo-600 to-purple-700"
+                    icon={<Heart className="size-6 fill-white text-white" />}
+                    onClick={() => setView('liked')}
+                  />
+                  <LibraryCard
+                    title="My downloads"
+                    subtitle={saved.length ? `${saved.length} songs · offline` : 'Playlist'}
+                    gradient="from-saffron/90 to-primary"
+                    icon={<Download className="size-6 text-white" />}
+                    onClick={() => setView('downloads')}
+                  />
+                </div>
               </div>
-            </div>
-          </main>
+            )}
+
+            {view === 'liked' && (
+              <PlaylistView
+                title="Liked Songs"
+                subtitle="Playlist"
+                description="Songs you react to with ❤️ or 🔥 appear here over time."
+                tracks={[]}
+                coverGradient="from-indigo-600/80 to-purple-700/70"
+                coverIcon={<Heart className="size-16 fill-white text-white drop-shadow" />}
+                emptyTitle="No liked songs yet"
+                emptyDescription="Tap the heart or fire on any track while it plays. Your favourites will collect here."
+                emptyAction={
+                  <Button className="rounded-full" onClick={() => setView('home')}>
+                    Discover music
+                  </Button>
+                }
+                onRequireSignIn={requireSignIn}
+              />
+            )}
+
+            {view === 'downloads' && (
+              <DownloadsView onBrowse={() => setView('home')} onRequireSignIn={requireSignIn} />
+            )}
+
+            {view === 'playlist' && (
+              <PlaylistView
+                title="Selected playlist"
+                tracks={[]}
+                onRequireSignIn={requireSignIn}
+                emptyTitle="Open a section from Home"
+                emptyDescription="Tap a mood chip or a row of songs on the Home tab to open it as a full playlist."
+                emptyAction={
+                  <Button className="rounded-full" onClick={() => setView('home')}>
+                    Go to Home
+                  </Button>
+                }
+              />
+            )}
+          </div>
+        </main>
+
+        <div className="hidden w-[22rem] shrink-0 xl:block">
+          <div className="sticky top-3 space-y-4">
+            <NowPlaying />
+          </div>
         </div>
       </div>
 
+      <MobileNav view={view} onNavigate={setView} />
       <PlayerBar />
       <KeyboardShortcuts />
       <MantraChat online={online} />
       <SignInDialog open={signInOpen} onOpenChange={setSignInOpen} />
     </div>
+  )
+}
+
+function LibraryCard({
+  title,
+  subtitle,
+  gradient,
+  icon,
+  onClick,
+}: {
+  title: string
+  subtitle: string
+  gradient: string
+  icon: React.ReactNode
+  onClick: () => void
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className="flex items-center gap-4 overflow-hidden rounded-lg bg-card text-left transition-colors hover:bg-accent"
+    >
+      <div className={`grid size-20 shrink-0 place-items-center bg-gradient-to-br ${gradient}`}>{icon}</div>
+      <div className="min-w-0 pr-4">
+        <p className="truncate font-semibold">{title}</p>
+        <p className="truncate text-sm text-muted-foreground">{subtitle}</p>
+      </div>
+    </button>
   )
 }
