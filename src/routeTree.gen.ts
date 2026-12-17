@@ -15,6 +15,7 @@ import { Route as ApiJamendoRouteImport } from './routes/api.jamendo'
 import { Route as ApiMantraRouteImport } from './routes/api.mantra'
 import { Route as ApiReactionsRouteImport } from './routes/api.reactions'
 import { Route as ApiRecommendationsRouteImport } from './routes/api.recommendations'
+import { Route as ApiStreamRouteImport } from './routes/api.stream'
 import { Route as ApiYoutubeRouteImport } from './routes/api.youtube'
 
 const IndexRoute = IndexRouteImport.update({
@@ -47,6 +48,11 @@ const ApiRecommendationsRoute = ApiRecommendationsRouteImport.update({
   path: '/api/recommendations',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiStreamRoute = ApiStreamRouteImport.update({
+  id: '/api/stream',
+  path: '/api/stream',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiYoutubeRoute = ApiYoutubeRouteImport.update({
   id: '/api/youtube',
   path: '/api/youtube',
@@ -60,6 +66,7 @@ export interface FileRoutesByFullPath {
   '/api/mantra': typeof ApiMantraRoute
   '/api/reactions': typeof ApiReactionsRoute
   '/api/recommendations': typeof ApiRecommendationsRoute
+  '/api/stream': typeof ApiStreamRoute
   '/api/youtube': typeof ApiYoutubeRoute
 }
 export interface FileRoutesByTo {
@@ -69,6 +76,7 @@ export interface FileRoutesByTo {
   '/api/mantra': typeof ApiMantraRoute
   '/api/reactions': typeof ApiReactionsRoute
   '/api/recommendations': typeof ApiRecommendationsRoute
+  '/api/stream': typeof ApiStreamRoute
   '/api/youtube': typeof ApiYoutubeRoute
 }
 export interface FileRoutesById {
@@ -79,6 +87,7 @@ export interface FileRoutesById {
   '/api/mantra': typeof ApiMantraRoute
   '/api/reactions': typeof ApiReactionsRoute
   '/api/recommendations': typeof ApiRecommendationsRoute
+  '/api/stream': typeof ApiStreamRoute
   '/api/youtube': typeof ApiYoutubeRoute
 }
 export interface FileRouteTypes {
@@ -90,6 +99,7 @@ export interface FileRouteTypes {
     | '/api/mantra'
     | '/api/reactions'
     | '/api/recommendations'
+    | '/api/stream'
     | '/api/youtube'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -99,6 +109,7 @@ export interface FileRouteTypes {
     | '/api/mantra'
     | '/api/reactions'
     | '/api/recommendations'
+    | '/api/stream'
     | '/api/youtube'
   id:
     | '__root__'
@@ -108,6 +119,7 @@ export interface FileRouteTypes {
     | '/api/mantra'
     | '/api/reactions'
     | '/api/recommendations'
+    | '/api/stream'
     | '/api/youtube'
   fileRoutesById: FileRoutesById
 }
@@ -118,6 +130,7 @@ export interface RootRouteChildren {
   ApiMantraRoute: typeof ApiMantraRoute
   ApiReactionsRoute: typeof ApiReactionsRoute
   ApiRecommendationsRoute: typeof ApiRecommendationsRoute
+  ApiStreamRoute: typeof ApiStreamRoute
   ApiYoutubeRoute: typeof ApiYoutubeRoute
 }
 
@@ -165,6 +178,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiRecommendationsRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/stream': {
+      id: '/api/stream'
+      path: '/api/stream'
+      fullPath: '/api/stream'
+      preLoaderRoute: typeof ApiStreamRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/youtube': {
       id: '/api/youtube'
       path: '/api/youtube'
@@ -182,6 +202,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiMantraRoute: ApiMantraRoute,
   ApiReactionsRoute: ApiReactionsRoute,
   ApiRecommendationsRoute: ApiRecommendationsRoute,
+  ApiStreamRoute: ApiStreamRoute,
   ApiYoutubeRoute: ApiYoutubeRoute,
 }
 export const routeTree = rootRouteImport
